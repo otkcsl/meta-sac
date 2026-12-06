@@ -145,10 +145,14 @@ E9_SERVER = 2
 # E10：設定①の GSI・ASI を同じ比で縮め、Walker2d で序盤の伸びを見る。v1 README の E10（2026-11-17）。
 # α ペアと τ は設定①のまま。総数 N＝3M で比べるので、1体 1.5M で止める。3番サーバの一覧の先頭で回す
 E10_TASK = 'Walker2d-v4'
-E10_SEEDS = [2021]
-E10_SCALES = [5, 10, 20]  # GSI と ASI を 1/5・1/10・1/20 にする
+# (比, 学習シード, サーバ)。比は GSI と ASI を何分の1にするか。
+# 2026-12-06 に、1/5 の 2022・2023 と 1/4・1/3 の 2021 を1番サーバに足した。3番サーバは譲った。v1 README の E10 の「予定の変更（2026-12-06）」
+# 先頭の3本は3番サーバで 11-23 に終わったもので、3番の一覧に入るだけで1番では回らない。1/5 の2本を先に回す
+E10_RUNS = [
+    (5, 2021, 3), (10, 2021, 3), (20, 2021, 3),
+    (5, 2022, 1), (5, 2023, 1), (4, 2021, 1), (3, 2021, 1),
+]
 E10_STEPS = 1_500_000
-E10_SERVER = 3
 # E7：v2（共有バッファ＋α 条件付き共有ネットワーク）の試しの1本。v1 README の E7 の「予定の変更（2026-11-21）」。
 # α ペアは設定①と同じ。ワーカーごとに 1.5M で総数 3M。3番サーバで E10 の次に回す
 E7_TASK = 'Walker2d-v4'
@@ -226,7 +230,7 @@ def e9_job(env, seed, buffer):
                 config=args[1], exp_id=exp_id, save_dir=save_dir, cmd=' '.join(args), server=E9_SERVER)
 
 
-def e10_job(scale, seed):
+def e10_job(scale, seed, server):
     no, alpha, asi0, gsi0, tau = SETTINGS[0]
     asi, gsi = asi0 // scale, gsi0 // scale
     name, _ = TASKS[E10_TASK]
@@ -239,7 +243,7 @@ def e10_job(scale, seed):
             '--exp_id', exp_id]
     return dict(job_id=f'e10s{scale}-{name}-{seed}', phase='e10', method='e10', env=E10_TASK, seed=seed,
                 setting=no, alpha=alpha, asi=asi, gsi=gsi, tau_g=tau, num_steps=E10_STEPS,
-                config=args[1], exp_id=exp_id, save_dir=save_dir, cmd=' '.join(args), server=E10_SERVER)
+                config=args[1], exp_id=exp_id, save_dir=save_dir, cmd=' '.join(args), server=server)
 
 
 def e7_job(seed):
@@ -290,7 +294,7 @@ def build_jobs():
     first = [j for j in main if j['env'] in FIRST_ON_SERVER3 and j['seed'] in SEEDS]
     last = [j for j in main if j['env'] in LAST_ON_SERVER3]
     main = first + [j for j in main if j not in first and j not in last] + last
-    e10 = [e10_job(scale, seed) for seed in E10_SEEDS for scale in E10_SCALES]
+    e10 = [e10_job(scale, seed, server) for scale, seed, server in E10_RUNS]
     e7 = [e7_job(seed) for seed in E7_SEEDS]
     e11 = [e11_job(version, seed) for seed in E11_SEEDS for version in ('v1', 'v2')] if E11_IN_QUEUE else []
     # E9 は 2026-11-17 に外した。run は一覧の上から順に回すので、E10・E7・E11 を先頭に置く。E11 は2番サーバに入る
