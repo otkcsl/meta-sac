@@ -67,6 +67,8 @@ TASKS = {
     'HalfCheetah-v4': ('halfcheetah', 3_000_000),
     'Reacher-v4': ('reacher', 1_000_000),
     'Pusher-v4': ('pusher', 1_000_000),
+    # 2026-12-10 に E12 として足した。設定を選んだ後に足すタスク。v1 README の E12
+    'InvertedDoublePendulum-v4': ('inverteddoublependulum', 1_000_000),
 }
 
 # 2026-10-27 から、全タスクを先に3シードで揃える。12-15 までに間に合うサーバから LATER_SEEDS を足して plan し直す
@@ -112,11 +114,14 @@ SAC_V1_ALPHA = {
     'Humanoid-v4': 0.2,
     'HalfCheetah-v4': 0.4,  # 2026-11-16 に 0.0001〜0.8 の9通りの α 選びで決めた。v1 README の E8 の「予定の変更（2026-11-10）」の追記
     'Pusher-v4': 0.01,  # 2026-11-04 に α 選びの結果で決めた。v1 README の E8
+    'InvertedDoublePendulum-v4': None,  # E12。学習シード 2021 の α 選び6本で決めたらここに書く
 }
 SWEEP_ALPHAS = [0.0001, 0.01, 0.05, 0.1, 0.2]
 # 2026-11-04 に足した。HalfCheetah は 0.2 まで点数が上がり続け、最良が範囲の端だった。v1 README の E8
 # 2026-11-10 に 0.5・0.8 を足した。0.3・0.4 でも最良が端の 0.4 だった。v1 README の E8 の「予定の変更（2026-11-10）」
-EXTRA_SWEEP_ALPHAS = {'HalfCheetah-v4': [0.3, 0.4, 0.5, 0.8]}
+EXTRA_SWEEP_ALPHAS = {'HalfCheetah-v4': [0.3, 0.4, 0.5, 0.8],
+                      # E12 の候補は、結果を見る前に 0.0001〜0.3 の6つに固定した。最良が端でも足さない。v1 README の E12
+                      'InvertedDoublePendulum-v4': [0.3]}
 
 
 def sweep_alphas(env):
@@ -127,8 +132,9 @@ def sweep_alphas(env):
 # 変えるときは、まだ始めていないタスクだけを動かす。始めたタスクを移すと、移した先で同じ実行をもう一度回してしまう
 # 2026-12-02 に HalfCheetah を3番から1番へ移した。3番サーバを他の人に譲るためである。
 # 3番で終わった実行のフォルダは1番へ写すので、1番では残りだけが回る。v1 README の E8 の「予定の変更（2026-12-02）」、PLAN.md の手順11
+# 2026-12-10 に E12 の InvertedDoublePendulum を1番に足した。今後の実験は1番だけで回す。v1 README の E12
 SERVER_TASKS = {
-    1: ['Humanoid-v4', 'HalfCheetah-v4'],
+    1: ['Humanoid-v4', 'HalfCheetah-v4', 'InvertedDoublePendulum-v4'],
     2: ['Walker2d-v4'],
     3: ['Hopper-v4', 'Reacher-v4', 'Pusher-v4'],
 }

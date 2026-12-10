@@ -75,7 +75,7 @@ env_names = {
     "HumanoidStandup-v4": 'humanoidstandup',
     "Walker2d-v4": 'walker2d',
     "Swimmer-v4": 'swimmer',
-    "Reacher-v4": 'reacher', "Pusher-v4": 'pusher'
+    "Reacher-v4": 'reacher', "Pusher-v4": 'pusher', "InvertedDoublePendulum-v4": 'inverteddoublependulum'
 }
 
 import time
