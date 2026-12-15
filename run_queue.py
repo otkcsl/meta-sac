@@ -172,6 +172,14 @@ E11_STEPS = 6_000_000
 E11_SERVER = 2
 # 2026-11-25 に E11 は延期した（ユーザの決定、v1 README の E11 の予定の変更）。True に戻すと一覧の先頭に4本が入る
 E11_IN_QUEUE = False
+# E13：設定①のまま、環境の1歩あたりの学習回数 updates_per_step だけを 2 にする。v1 README の E13（2026-12-15）。
+# 総数 N の時点の1体あたりの学習回数が SAC と同じ N 回になる。総数 N＝3M で比べるので、1体 1.5M で止める。1番サーバの先頭で回す
+# 学習回数を渡す引数は proposed_main.py に無いので、設定ファイルで渡す。walker2d1.yml との違いは updates_per_step の1行だけ
+E13_TASK = 'Walker2d-v4'
+E13_CONFIG = 'configs_pro/walker2d_utd2.yml'
+E13_SEEDS = [2021, 2022, 2023, 2024, 2025]
+E13_STEPS = 1_500_000
+E13_SERVER = 1
 # E10・E7 の次に3番サーバで回すもの。Pusher の 2021〜2023 を先にそろえる。v1 README の E8 の「予定の変更（2026-11-17）」
 # 2026-11-23 に HalfCheetah を外し、一覧の最後に回すことにした（同じ予定の変更の追記）
 FIRST_ON_SERVER3 = ['Pusher-v4']
@@ -252,6 +260,21 @@ def e10_job(scale, seed, server):
                 config=args[1], exp_id=exp_id, save_dir=save_dir, cmd=' '.join(args), server=server)
 
 
+def e13_job(seed):
+    no, alpha, asi, gsi, tau = SETTINGS[0]
+    name, _ = TASKS[E13_TASK]
+    # 保存先のパスに学習回数は入らない。exp_id を分けないと E8 の設定①と同じ形の場所になる
+    exp_id = f'e13_{name}'
+    alpha_list = str([float(a) for a in alpha.split(',')])
+    save_dir = f'models/{exp_id}/{alpha_list}/v1/{seed}/True/tau_g{tau}_gsi{gsi}_asi{asi}/'
+    args = ['proposed_main.py', E13_CONFIG, '--seed', str(seed), '--alpha', alpha,
+            '--gtoq', str(asi), '--qtog', str(gsi), '--tau_g', str(tau), '--num_steps', str(E13_STEPS),
+            '--exp_id', exp_id]
+    return dict(job_id=f'e13utd2-{name}-{seed}', phase='e13', method='e13', env=E13_TASK, seed=seed,
+                setting=no, alpha=alpha, asi=asi, gsi=gsi, tau_g=tau, num_steps=E13_STEPS,
+                config=args[1], exp_id=exp_id, save_dir=save_dir, cmd=' '.join(args), server=E13_SERVER)
+
+
 def e7_job(seed):
     alpha = SETTINGS[0][1]
     name, _ = TASKS[E7_TASK]
@@ -304,7 +327,8 @@ def build_jobs():
     e7 = [e7_job(seed) for seed in E7_SEEDS]
     e11 = [e11_job(version, seed) for seed in E11_SEEDS for version in ('v1', 'v2')] if E11_IN_QUEUE else []
     # E9 は 2026-11-17 に外した。run は一覧の上から順に回すので、E10・E7・E11 を先頭に置く。E11 は2番サーバに入る
-    jobs = e10 + e7 + e11 + sweep + main
+    e13 = [e13_job(seed) for seed in E13_SEEDS]
+    jobs = e13 + e10 + e7 + e11 + sweep + main
     for j in jobs:
         j.setdefault('server', server_of(j['env']))
     return jobs
@@ -442,10 +466,12 @@ def cmd_plan(args):
         n_e10 = sum(1 for j in jobs if job_server(j) == server and j['phase'] == 'e10')
         n_e7 = sum(1 for j in jobs if job_server(j) == server and j['phase'] == 'e7')
         n_e11 = sum(1 for j in jobs if job_server(j) == server and j['phase'] == 'e11')
+        n_e13 = sum(1 for j in jobs if job_server(j) == server and j['phase'] == 'e13')
         print(f'    {server}番サーバ  {n:>3} 本  {", ".join(envs)}' + (f'、うち E9 {n_e9} 本' if n_e9 else '')
               + (f'、うち E10 {n_e10} 本（{E10_TASK}、先頭で回す）' if n_e10 else '')
               + (f'、うち E7 {n_e7} 本（{E7_TASK}、E10 の次に回す）' if n_e7 else '')
-              + (f'、うち E11 {n_e11} 本（{E11_TASK} の SAC を {E11_STEPS:,} まで、先頭で回す）' if n_e11 else ''))
+              + (f'、うち E11 {n_e11} 本（{E11_TASK} の SAC を {E11_STEPS:,} まで、先頭で回す）' if n_e11 else '')
+              + (f'、うち E13 {n_e13} 本（{E13_TASK}、先頭で回す）' if n_e13 else ''))
     done = sum(is_done(j) for j in jobs)
     print(f'  うち、このサーバで終わっているもの: {done} 本')
 
