@@ -180,6 +180,13 @@ E13_CONFIG = 'configs_pro/walker2d_utd2.yml'
 E13_SEEDS = [2021, 2022, 2023, 2024, 2025]
 E13_STEPS = 1_500_000
 E13_SERVER = 1
+# E14：SAC-v1・SAC-v2 を総数 2N まで回し、提案手法の1体 N（総数 2N）と比べる。v1 README の E14（2026-12-21）。
+# 収束は定義せず、決まった長さで比べる。1番サーバで E8・E12 の後ろに置き、下のタスクの順に回す。2027-01-06 ごろに打ち切る
+# Walker2d の 2021 は 10M まで回した既存の実行（plot/walker2d/my/）の 6M の時点を使うので回さない。E11 はここに含めた
+E14_TASKS = ['Reacher-v4', 'Pusher-v4', 'Walker2d-v4', 'Hopper-v4', 'HalfCheetah-v4']
+E14_SEEDS = [2021, 2022, 2023, 2024, 2025]
+E14_EXISTING = {('Walker2d-v4', 2021)}
+E14_SERVER = 1
 # E10・E7 の次に3番サーバで回すもの。Pusher の 2021〜2023 を先にそろえる。v1 README の E8 の「予定の変更（2026-11-17）」
 # 2026-11-23 に HalfCheetah を外し、一覧の最後に回すことにした（同じ予定の変更の追記）
 FIRST_ON_SERVER3 = ['Pusher-v4']
@@ -303,6 +310,20 @@ def e11_job(version, seed):
     return j
 
 
+def e14_job(version, env, seed):
+    name, n = TASKS[env]
+    alpha = SAC_V1_ALPHA[env] if version == 'v1' else None
+    j = sac_job(version, env, seed, alpha, phase='e14')
+    # e11_job() と同じく、sac_job() の E8 の exp_id とステップ数を E14 の値に置き換える
+    exp_id = f'e14_{name}'
+    j['cmd'] = j['cmd'].replace(f'--num_steps {n}', f'--num_steps {2 * n}').replace(
+        f'--exp_id {j["exp_id"]}', f'--exp_id {exp_id}')
+    j['save_dir'] = j['save_dir'].replace(f'models/{j["exp_id"]}/', f'models/{exp_id}/')
+    # method を分けるのは、status が (method, env) でまとめるので、E8 の SAC と1本の時間が混ざらないようにするため
+    j.update(job_id='e14' + j['job_id'], method='e14-' + j['method'], exp_id=exp_id, num_steps=2 * n, server=E14_SERVER)
+    return j
+
+
 def build_jobs():
     sweep, main = [], []
     for env in TASKS:
@@ -328,7 +349,10 @@ def build_jobs():
     e11 = [e11_job(version, seed) for seed in E11_SEEDS for version in ('v1', 'v2')] if E11_IN_QUEUE else []
     # E9 は 2026-11-17 に外した。run は一覧の上から順に回すので、E10・E7・E11 を先頭に置く。E11 は2番サーバに入る
     e13 = [e13_job(seed) for seed in E13_SEEDS]
-    jobs = e13 + e10 + e7 + e11 + sweep + main
+    # E14 は E8・E12 の残りより後ろ。タスクの順に、学習シードごとに SAC-v1・SAC-v2 の順で並べる
+    e14 = [e14_job(version, env, seed) for env in E14_TASKS for seed in E14_SEEDS for version in ('v1', 'v2')
+           if (env, seed) not in E14_EXISTING]
+    jobs = e13 + e10 + e7 + e11 + sweep + main + e14
     for j in jobs:
         j.setdefault('server', server_of(j['env']))
     return jobs
@@ -388,7 +412,8 @@ def read_jobs():
 
 def is_done(job):
     """eval_metrics*.csv が揃っていれば終わっている。学習の最後にだけ書かれるファイルである。"""
-    two_agents = job['method'] in ('proposed', 'e10', 'v2') or job['method'].startswith('e9-')
+    # 2026-12-21 に 'e13' を足した。足す前は、2体の E13 が eval_metrics.csv を待って、終わっても未完と判定されていた
+    two_agents = job['method'] in ('proposed', 'e10', 'v2', 'e13') or job['method'].startswith('e9-')
     names = ['eval_metrics0.csv', 'eval_metrics1.csv'] if two_agents else ['eval_metrics.csv']
     return all(os.path.isfile(os.path.join(job['save_dir'], n)) for n in names)
 
@@ -467,11 +492,13 @@ def cmd_plan(args):
         n_e7 = sum(1 for j in jobs if job_server(j) == server and j['phase'] == 'e7')
         n_e11 = sum(1 for j in jobs if job_server(j) == server and j['phase'] == 'e11')
         n_e13 = sum(1 for j in jobs if job_server(j) == server and j['phase'] == 'e13')
+        n_e14 = sum(1 for j in jobs if job_server(j) == server and j['phase'] == 'e14')
         print(f'    {server}番サーバ  {n:>3} 本  {", ".join(envs)}' + (f'、うち E9 {n_e9} 本' if n_e9 else '')
               + (f'、うち E10 {n_e10} 本（{E10_TASK}、先頭で回す）' if n_e10 else '')
               + (f'、うち E7 {n_e7} 本（{E7_TASK}、E10 の次に回す）' if n_e7 else '')
               + (f'、うち E11 {n_e11} 本（{E11_TASK} の SAC を {E11_STEPS:,} まで、先頭で回す）' if n_e11 else '')
-              + (f'、うち E13 {n_e13} 本（{E13_TASK}、先頭で回す）' if n_e13 else ''))
+              + (f'、うち E13 {n_e13} 本（{E13_TASK}、先頭で回す）' if n_e13 else '')
+              + (f'、うち E14 {n_e14} 本（SAC を総数 2N まで、最後に回す）' if n_e14 else ''))
     done = sum(is_done(j) for j in jobs)
     print(f'  うち、このサーバで終わっているもの: {done} 本')
 
