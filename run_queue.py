@@ -84,6 +84,8 @@ EXTRA_SEEDS = {
     'Pusher-v4': [2024, 2025],
     # 2026-11-16 に足した。1番サーバの3シードが終わり、実測で 12-15 に収まった。v1 README の E8 の「予定の変更（2026-11-16）」
     'Humanoid-v4': [2024, 2025],
+    # 2026-12-22 に足した。1番サーバの一覧で E14 の後ろに置く（build_jobs の LAST_AFTER_E14）。v1 README の E12 の「予定の変更（2026-12-22）」
+    'InvertedDoublePendulum-v4': [2024, 2025],
 }
 
 
@@ -189,6 +191,8 @@ E14_TASKS = ['Reacher-v4', 'Pusher-v4', 'Walker2d-v4', 'Hopper-v4', 'HalfCheetah
 E14_SEEDS = [2021, 2022, 2023, 2024, 2025]
 E14_EXISTING = {('Walker2d-v4', 2021)}
 E14_SERVER = 1
+# E14 より後ろに回す E8 の実行。(タスク, 学習シード) の組。2026-12-22、v1 README の E12 の「予定の変更（2026-12-22）」
+LAST_AFTER_E14 = {('InvertedDoublePendulum-v4', 2024), ('InvertedDoublePendulum-v4', 2025)}
 # E10・E7 の次に3番サーバで回すもの。Pusher の 2021〜2023 を先にそろえる。v1 README の E8 の「予定の変更（2026-11-17）」
 # 2026-11-23 に HalfCheetah を外し、一覧の最後に回すことにした（同じ予定の変更の追記）
 FIRST_ON_SERVER3 = ['Pusher-v4']
@@ -354,7 +358,9 @@ def build_jobs():
     # E14 は E8・E12 の残りより後ろ。タスクの順に、学習シードごとに SAC-v1・SAC-v2 の順で並べる
     e14 = [e14_job(version, env, seed) for env in E14_TASKS for seed in E14_SEEDS for version in ('v1', 'v2')
            if (env, seed) not in E14_EXISTING]
-    jobs = e13 + e10 + e7 + e11 + sweep + main + e14
+    late = [j for j in main if (j['env'], j['seed']) in LAST_AFTER_E14]
+    main = [j for j in main if j not in late]
+    jobs = e13 + e10 + e7 + e11 + sweep + main + e14 + late
     for j in jobs:
         j.setdefault('server', server_of(j['env']))
     return jobs
